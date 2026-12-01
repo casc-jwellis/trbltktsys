@@ -77,9 +77,12 @@
 
                 var remove = document.createElement('button');
                 remove.type = 'button';
-                remove.className = 'btn-close position-absolute top-0 end-0 m-1 bg-body rounded-circle p-1';
-                remove.style.cssText = 'transform:translate(40%,-40%);';
+                // A red circle with a white cross reads on light and dark themes alike (Bootstrap's own close icon turns white in dark mode).
+                remove.className = 'position-absolute top-0 end-0 border-0 rounded-circle bg-danger text-white d-flex align-items-center justify-content-center p-0';
+                remove.style.cssText = 'width:22px;height:22px;font-size:16px;line-height:1;transform:translate(40%,-40%);';
+                remove.textContent = '×';
                 remove.setAttribute('aria-label', 'Remove ' + item.file.name);
+                remove.title = 'Remove';
                 remove.addEventListener('click', function () {
                     URL.revokeObjectURL(item.url);
                     pasted.set(input, (pasted.get(input) || []).filter(function (x) { return x !== item; }));
