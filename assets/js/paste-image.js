@@ -58,14 +58,15 @@
 
         if (message) {
             var warn = document.createElement('div');
-            warn.className = 'small text-danger';
+            warn.className = 'small text-danger mb-2';
             warn.textContent = message;
             el.appendChild(warn);
         }
 
         if (items.length) {
             var row = document.createElement('div');
-            row.className = 'd-flex flex-wrap gap-2';
+            // The remove buttons stick out above each thumbnail, so the row needs room above them.
+            row.className = 'd-flex flex-wrap gap-2 pt-2';
             items.forEach(function (item) {
                 var box = document.createElement('div');
                 box.className = 'position-relative border rounded p-1';
