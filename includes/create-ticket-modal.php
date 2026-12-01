@@ -92,9 +92,9 @@ $createAgents = ticket_assigned_agent_supported() ? active_agents() : [];
                             </div>
                         <?php endif; ?>
                         <div class="col-12">
-                            <label class="form-label" for="new_screenshot">Screenshot (optional)</label>
-                            <input type="file" class="form-control" id="new_screenshot" name="screenshot" accept="image/png,image/jpeg,image/gif,image/webp">
-                            <div class="form-text">PNG, JPEG, GIF, or WEBP. 5 MB max.</div>
+                            <label class="form-label" for="new_screenshot"><?= ticket_image_max_files() > 1 ? 'Screenshots' : 'Screenshot' ?> (optional)</label>
+                            <input type="file" class="form-control" id="new_screenshot" name="screenshots[]" accept="image/png,image/jpeg,image/gif,image/webp"<?= ticket_image_max_files() > 1 ? ' multiple' : '' ?> data-paste-image data-max-bytes="<?= ATTACHMENT_MAX_BYTES ?>" data-max-files="<?= ticket_image_max_files() ?>">
+                            <div class="form-text"><?= ticket_image_max_files() > 1 ? 'Up to ' . ticket_image_max_files() . ' images, ' : '' ?>PNG, JPEG, GIF, or WEBP. <?= ATTACHMENT_MAX_BYTES / 1024 / 1024 ?> MB<?= ticket_image_max_files() > 1 ? ' each' : ' max' ?>. You can also paste an image (Ctrl+V) anywhere in this window.</div>
                         </div>
                     </div>
                 </div>

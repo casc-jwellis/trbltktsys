@@ -80,12 +80,17 @@ require __DIR__ . '/includes/header.php';
                     Submitted <?= e(format_db_time($ticket['created_at'])) ?> &middot; <?= e($ticket['category']) ?>
                 </p>
                 <p style="white-space: pre-wrap;"><?= e($ticket['description']) ?></p>
-                <?php if (!empty($ticket['attachment_path'])): ?>
+                <?php $ticketImages = ticket_images($ticket); ?>
+                <?php if ($ticketImages): ?>
                     <hr>
-                    <p class="fw-semibold mb-2">Screenshot</p>
-                    <a href="<?= e($ticket['attachment_path']) ?>" target="_blank" rel="noopener">
-                        <img src="<?= e($ticket['attachment_path']) ?>" alt="Screenshot attached to ticket #<?= (int) $ticket['id'] ?>" class="img-fluid rounded border" style="max-height: 400px;">
-                    </a>
+                    <p class="fw-semibold mb-2"><?= count($ticketImages) === 1 ? 'Screenshot' : 'Screenshots' ?></p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <?php foreach ($ticketImages as $image): ?>
+                            <a href="<?= e($image['path']) ?>" target="_blank" rel="noopener">
+                                <img src="<?= e($image['path']) ?>" alt="<?= e($image['filename']) ?> attached to ticket #<?= (int) $ticket['id'] ?>" class="img-fluid rounded border" style="max-height: 400px;">
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
                 <?php endif; ?>
             </div>
         </div>

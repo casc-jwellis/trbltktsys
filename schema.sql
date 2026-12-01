@@ -58,7 +58,6 @@ CREATE TABLE tickets (
     category         VARCHAR(50) NOT NULL DEFAULT 'General',
     priority         VARCHAR(10) NOT NULL DEFAULT 'Medium',
     status           VARCHAR(20) NOT NULL DEFAULT 'Open',
-    attachment_path  VARCHAR(255) NULL,
     -- A single agent this ticket is assigned to, on top of the group
     -- assignment below. When set, notifications go only to this agent
     -- instead of every member of the assigned groups (see
@@ -117,8 +116,8 @@ CREATE INDEX idx_ticket_comments_ticket ON ticket_comments(ticket_id);
 
 -- Files attached to a ticket comment -- currently only populated by inbound
 -- mail (bin/imap-poll.php), which can carry any number of attachments per
--- reply, unlike the single tickets.attachment_path screenshot captured at
--- submission time.
+-- reply, unlike the images attached to a ticket at submission time
+-- (ticket_attachments, below).
 CREATE TABLE ticket_comment_attachments (
     id                INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     comment_id        INT UNSIGNED NOT NULL,
@@ -131,6 +130,19 @@ CREATE TABLE ticket_comment_attachments (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE INDEX idx_ticket_comment_attachments_comment ON ticket_comment_attachments(comment_id);
+
+-- Images attached to a ticket when it is created, up to five per ticket, like a response.
+CREATE TABLE ticket_attachments (
+    id                INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    ticket_id         INT UNSIGNED NOT NULL,
+    path              VARCHAR(255) NOT NULL,
+    original_filename VARCHAR(255) NULL,
+    mime_type         VARCHAR(100) NULL,
+    size              INT UNSIGNED NOT NULL DEFAULT 0,
+    created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_ticket_attachments_ticket (ticket_id),
+    CONSTRAINT fk_ticket_attachments_ticket FOREIGN KEY (ticket_id) REFERENCES tickets(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Pre-written text agents can drop into a ticket response (Admin Settings -> Responses).
 CREATE TABLE canned_responses (

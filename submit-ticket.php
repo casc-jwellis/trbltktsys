@@ -49,10 +49,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     array_push($errors, ...ticket_field_length_errors($old['requester_name'], $old['requester_email'], $old['subject'], $old['description']));
 
-    $attachmentPath = null;
+    $storedImages = [];
     if (!$errors) {
         try {
-            $attachmentPath = store_ticket_attachment($_FILES['screenshot'] ?? []);
+            $storedImages = store_ticket_images($_FILES['screenshots'] ?? []);
         } catch (InvalidArgumentException $e) {
             $errors[] = $e->getMessage();
         }
@@ -77,9 +77,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $old['category'],
             $old['priority'],
             'Open',
-            $attachmentPath,
         ];
-        $ticketSql = 'INSERT INTO tickets (requester_name, requester_email, subject, description, category, priority, status, attachment_path';
+        $ticketSql = 'INSERT INTO tickets (requester_name, requester_email, subject, description, category, priority, status';
+
+        // Until migration 026 is applied there is no ticket_attachments table, and a ticket holds one image in this column.
+        if (!ticket_attachments_supported()) {
+            $ticketSql .= ', attachment_path';
+            $ticketValues[] = $storedImages[0]['path'] ?? null;
+        }
 
         // Column may not exist yet on a database with pending migrations --
         // degrade gracefully rather than fail the whole ticket submission.
@@ -93,6 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = db()->prepare($ticketSql . ') VALUES (' . implode(', ', array_fill(0, count($ticketValues), '?')) . ')');
         $stmt->execute($ticketValues);
         $newTicketId = (int) db()->lastInsertId();
+        add_ticket_images($newTicketId, $storedImages);
 
         assign_ticket_by_category($newTicketId, $old['category']);
 
@@ -187,9 +193,9 @@ require __DIR__ . '/includes/header.php';
                         <textarea class="form-control" id="description" name="description" rows="5" required><?= e($old['description']) ?></textarea>
                     </div>
                     <div class="col-12">
-                        <label class="form-label" for="screenshot">Screenshot (optional)</label>
-                        <input type="file" class="form-control" id="screenshot" name="screenshot" accept="image/png,image/jpeg,image/gif,image/webp">
-                        <div class="form-text">PNG, JPEG, GIF, or WEBP. 5 MB max.</div>
+                        <label class="form-label" for="screenshot"><?= ticket_image_max_files() > 1 ? 'Screenshots' : 'Screenshot' ?> (optional)</label>
+                        <input type="file" class="form-control" id="screenshot" name="screenshots[]" accept="image/png,image/jpeg,image/gif,image/webp"<?= ticket_image_max_files() > 1 ? ' multiple' : '' ?> data-paste-image data-max-bytes="<?= ATTACHMENT_MAX_BYTES ?>" data-max-files="<?= ticket_image_max_files() ?>">
+                        <div class="form-text"><?= ticket_image_max_files() > 1 ? 'Up to ' . ticket_image_max_files() . ' images, ' : '' ?>PNG, JPEG, GIF, or WEBP. <?= ATTACHMENT_MAX_BYTES / 1024 / 1024 ?> MB<?= ticket_image_max_files() > 1 ? ' each' : ' max' ?>. You can also paste an image (Ctrl+V) anywhere in this form.</div>
                     </div>
                 </div>
                 <div class="d-grid mt-4">

@@ -363,12 +363,17 @@ require __DIR__ . '/includes/header.php';
             <?php endif; ?>
         </p>
         <p style="white-space: pre-wrap;"><?= e($ticket['description']) ?></p>
-        <?php if (!empty($ticket['attachment_path'])): ?>
+        <?php $ticketImages = ticket_images($ticket); ?>
+        <?php if ($ticketImages): ?>
             <hr>
-            <p class="fw-semibold mb-2">Screenshot</p>
-            <a href="<?= e($ticket['attachment_path']) ?>" target="_blank" rel="noopener">
-                <img src="<?= e($ticket['attachment_path']) ?>" alt="Screenshot attached to ticket #<?= (int) $ticket['id'] ?>" class="img-fluid rounded border" style="max-height: 400px;">
-            </a>
+            <p class="fw-semibold mb-2"><?= count($ticketImages) === 1 ? 'Screenshot' : 'Screenshots' ?></p>
+            <div class="d-flex flex-wrap gap-2">
+                <?php foreach ($ticketImages as $image): ?>
+                    <a href="<?= e($image['path']) ?>" target="_blank" rel="noopener">
+                        <img src="<?= e($image['path']) ?>" alt="<?= e($image['filename']) ?> attached to ticket #<?= (int) $ticket['id'] ?>" class="img-fluid rounded border" style="max-height: 400px;">
+                    </a>
+                <?php endforeach; ?>
+            </div>
         <?php endif; ?>
     </div>
 </div>
@@ -443,8 +448,8 @@ require __DIR__ . '/includes/header.php';
             <?php if (ticket_comments_supported() && ticket_comment_attachments_supported()): ?>
                 <div class="mb-3">
                     <label class="form-label" for="attachments">Attachments (optional)</label>
-                    <input type="file" class="form-control" id="attachments" name="attachments[]" multiple>
-                    <div class="form-text">Up to <?= COMMENT_ATTACHMENT_MAX_FILES ?> files, <?= COMMENT_ATTACHMENT_MAX_BYTES / 1024 / 1024 ?> MB each: images, PDF, Word/Excel/PowerPoint, text, CSV, or ZIP. The submitter can open them from the ticket page.</div>
+                    <input type="file" class="form-control" id="attachments" name="attachments[]" multiple data-paste-image data-max-bytes="<?= COMMENT_ATTACHMENT_MAX_BYTES ?>" data-max-files="<?= COMMENT_ATTACHMENT_MAX_FILES ?>">
+                    <div class="form-text">Up to <?= COMMENT_ATTACHMENT_MAX_FILES ?> files, <?= COMMENT_ATTACHMENT_MAX_BYTES / 1024 / 1024 ?> MB each: images, PDF, Word/Excel/PowerPoint, text, CSV, or ZIP. The submitter can open them from the ticket page. You can also paste an image (Ctrl+V) into this form.</div>
                 </div>
             <?php endif; ?>
             <div class="mb-3">

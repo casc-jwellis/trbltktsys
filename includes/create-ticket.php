@@ -82,10 +82,10 @@ function create_ticket_submit(array $form, array $files): array
         $assignedAgentId = $form['assigned_agent_id'];
     }
 
-    $attachmentPath = null;
+    $storedImages = [];
     if (!$errors) {
         try {
-            $attachmentPath = store_ticket_attachment($files['screenshot'] ?? []);
+            $storedImages = store_ticket_images($files['screenshots'] ?? []);
         } catch (InvalidArgumentException $e) {
             $errors[] = $e->getMessage();
         }
@@ -114,9 +114,14 @@ function create_ticket_submit(array $form, array $files): array
         $form['category'],
         $form['priority'],
         $form['status'],
-        $attachmentPath,
     ];
-    $ticketSql = 'INSERT INTO tickets (requester_name, requester_email, subject, description, category, priority, status, attachment_path';
+    $ticketSql = 'INSERT INTO tickets (requester_name, requester_email, subject, description, category, priority, status';
+
+    // Until migration 026 is applied there is no ticket_attachments table, and a ticket holds one image in this column.
+    if (!ticket_attachments_supported()) {
+        $ticketSql .= ', attachment_path';
+        $ticketValues[] = $storedImages[0]['path'] ?? null;
+    }
 
     // Each of these columns may not exist yet on a database with pending
     // migrations -- degrade gracefully rather than fail.
@@ -138,6 +143,7 @@ function create_ticket_submit(array $form, array $files): array
     $stmt = db()->prepare($ticketSql . ') VALUES (' . implode(', ', array_fill(0, count($ticketValues), '?')) . ')');
     $stmt->execute($ticketValues);
     $ticketId = (int) db()->lastInsertId();
+    add_ticket_images($ticketId, $storedImages);
 
     // Groups come from the category alone, same as a self-submitted ticket.
     assign_ticket_by_category($ticketId, $form['category']);

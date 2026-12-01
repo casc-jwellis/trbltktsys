@@ -76,7 +76,8 @@ function available_migrations(): array
         [
             'file'    => '003_ticket_attachments.sql',
             'label'   => 'Ticket screenshot attachments',
-            'applied' => fn (): bool => column_exists('tickets', 'attachment_path'),
+            // 026 later moves these into ticket_attachments and drops the column, so either state counts as done.
+            'applied' => fn (): bool => column_exists('tickets', 'attachment_path') || table_exists('ticket_attachments'),
         ],
         [
             'file'    => '004_requesters.sql',
@@ -189,6 +190,11 @@ function available_migrations(): array
             'file'    => '025_password_resets.sql',
             'label'   => 'Forgot password links',
             'applied' => fn (): bool => table_exists('password_resets'),
+        ],
+        [
+            'file'    => '026_ticket_attachments.sql',
+            'label'   => 'Several images on a new ticket (moves the old single screenshots over)',
+            'applied' => fn (): bool => table_exists('ticket_attachments') && !column_exists('tickets', 'attachment_path'),
         ],
     ];
 }

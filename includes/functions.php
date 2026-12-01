@@ -532,45 +532,129 @@ const ATTACHMENT_MIME_EXTENSIONS = [
     'image/webp' => 'webp',
 ];
 
-/**
- * Validates and stores an uploaded screenshot from a $_FILES entry.
- * Returns the stored relative path on success, or null if no file was
- * uploaded. Throws InvalidArgumentException on a validation failure.
- */
-function store_ticket_attachment(array $file): ?string
+
+
+/** Whether the ticket_attachments table exists yet (migration 026). */
+function ticket_attachments_supported(): bool
 {
-    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
-        return null;
+    static $result = null;
+    if ($result === null) {
+        $result = table_exists('ticket_attachments');
     }
+    return $result;
+}
 
-    if ($file['error'] !== UPLOAD_ERR_OK) {
-        throw new InvalidArgumentException('The screenshot failed to upload. Please try again.');
+/** Most images a new ticket can be created with: as many as a response, or one until migration 026 is applied. */
+function ticket_image_max_files(): int
+{
+    return ticket_attachments_supported() ? COMMENT_ATTACHMENT_MAX_FILES : 1;
+}
+
+/**
+ * Validates one uploaded image (PNG, JPEG, GIF or WEBP, 5 MB max) and moves it
+ * into uploads/ under a random name. Returns path, filename, mimeType and size.
+ * Throws InvalidArgumentException with a message safe to show the visitor.
+ */
+function store_ticket_image_upload(array $file): array
+{
+    $label = ($file['name'] ?? '') !== '' ? '"' . $file['name'] . '"' : 'An image';
+
+    if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE) {
+        throw new InvalidArgumentException("{$label} is too large for the server to accept.");
     }
-
-    if (!is_uploaded_file($file['tmp_name'])) {
-        throw new InvalidArgumentException('The screenshot failed to upload. Please try again.');
+    if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+        throw new InvalidArgumentException("{$label} failed to upload. Please try again.");
     }
-
     if ($file['size'] > ATTACHMENT_MAX_BYTES) {
-        throw new InvalidArgumentException('The screenshot is too large (5 MB max).');
+        throw new InvalidArgumentException("{$label} is too large (" . (ATTACHMENT_MAX_BYTES / 1024 / 1024) . ' MB max).');
     }
 
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
     if (!isset(ATTACHMENT_MIME_EXTENSIONS[$mime])) {
-        throw new InvalidArgumentException('The screenshot must be a PNG, JPEG, GIF, or WEBP image.');
+        throw new InvalidArgumentException("{$label} must be a PNG, JPEG, GIF, or WEBP image.");
     }
 
     $uploadDir = __DIR__ . '/../uploads';
     if (!is_dir($uploadDir) && !mkdir($uploadDir, 0755, true) && !is_dir($uploadDir)) {
-        throw new InvalidArgumentException('The screenshot failed to upload. Please try again.');
+        throw new InvalidArgumentException("{$label} failed to upload. Please try again.");
     }
 
     $filename = bin2hex(random_bytes(16)) . '.' . ATTACHMENT_MIME_EXTENSIONS[$mime];
     if (!move_uploaded_file($file['tmp_name'], $uploadDir . '/' . $filename)) {
-        throw new InvalidArgumentException('The screenshot failed to upload. Please try again.');
+        throw new InvalidArgumentException("{$label} failed to upload. Please try again.");
     }
 
-    return 'uploads/' . $filename;
+    return [
+        'path'     => 'uploads/' . $filename,
+        'filename' => ($file['name'] ?? '') !== '' ? $file['name'] : $filename,
+        'mimeType' => $mime,
+        'size'     => (int) $file['size'],
+    ];
+}
+
+/**
+ * Validates and stores every image chosen on a new-ticket form (a multi-file
+ * $_FILES entry). Stores all of them or none: a rejected image discards the
+ * ones already stored and throws InvalidArgumentException.
+ *
+ * @return list<array{path:string,filename:string,mimeType:string,size:int}>
+ */
+function store_ticket_images(array $entry): array
+{
+    $uploads = uploaded_files($entry);
+    $max = ticket_image_max_files();
+    if (count($uploads) > $max) {
+        throw new InvalidArgumentException($max === 1 ? 'Please attach one image at a time.' : "You can attach up to {$max} images.");
+    }
+
+    $stored = [];
+    try {
+        foreach ($uploads as $upload) {
+            $stored[] = store_ticket_image_upload($upload);
+        }
+    } catch (InvalidArgumentException $e) {
+        discard_comment_attachments($stored);
+        throw $e;
+    }
+    return $stored;
+}
+
+/** Records stored images against a new ticket. Before migration 026 there is no table: the first image goes in tickets.attachment_path instead (see the INSERT in submit-ticket.php and create-ticket.php). */
+function add_ticket_images(int $ticketId, array $stored): void
+{
+    if (!$stored || !ticket_attachments_supported()) {
+        return;
+    }
+    $stmt = db()->prepare(
+        'INSERT INTO ticket_attachments (ticket_id, path, original_filename, mime_type, size) VALUES (?, ?, ?, ?, ?)'
+    );
+    foreach ($stored as $image) {
+        $stmt->execute([$ticketId, $image['path'], $image['filename'], $image['mimeType'], $image['size']]);
+    }
+}
+
+/**
+ * Every image attached to a ticket at creation. Until migration 026 is applied
+ * that is the single screenshot in tickets.attachment_path; after it, the rows
+ * in ticket_attachments (migration 026 moves the old screenshots there).
+ *
+ * @return list<array{path:string,filename:string}>
+ */
+function ticket_images(array $ticket): array
+{
+    $images = [];
+    if (!ticket_attachments_supported()) {
+        if (!empty($ticket['attachment_path'])) {
+            $images[] = ['path' => $ticket['attachment_path'], 'filename' => basename($ticket['attachment_path'])];
+        }
+    } else {
+        $stmt = db()->prepare('SELECT path, original_filename FROM ticket_attachments WHERE ticket_id = ? ORDER BY id ASC');
+        $stmt->execute([(int) $ticket['id']]);
+        foreach ($stmt->fetchAll() as $row) {
+            $images[] = ['path' => $row['path'], 'filename' => $row['original_filename'] ?: basename($row['path'])];
+        }
+    }
+    return $images;
 }
 
 /**
